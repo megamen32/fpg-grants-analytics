@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Гранты Фонда президентских грантов — аналитика заявок</title>
+<meta name="description" content="Статистика заявок и побед Фонда президентских грантов (ФПГ) 2017–2026: объёмы по годам, направлениям и регионам, суммы, лидеры среди НКО.">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="data.js"></script>
+<style>
+  :root { --bg:#0f1420; --card:#171e2e; --ink:#e8ecf5; --mut:#93a0b8; --acc:#5b8def; --acc2:#39c6a5; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; }
+  .wrap { max-width:1080px; margin:0 auto; padding:24px 20px 60px; }
+  h1 { font-size:30px; margin:18px 0 6px; }
+  .sub { color:var(--mut); margin-bottom:28px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; margin-bottom:34px; }
+  .card { background:var(--card); border-radius:14px; padding:18px 20px; }
+  .card .v { font-size:26px; font-weight:700; }
+  .card .l { color:var(--mut); font-size:13px; margin-top:4px; }
+  h2 { font-size:21px; margin:38px 0 4px; }
+  .note { color:var(--mut); font-size:14px; margin:0 0 14px; }
+  .chartbox { background:var(--card); border-radius:14px; padding:18px; margin-bottom:22px; }
+  .chartbox canvas { max-height:420px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border-radius:14px; overflow:hidden; font-size:14px; }
+  th,td { text-align:left; padding:9px 12px; border-bottom:1px solid #232c42; }
+  th { color:var(--mut); font-weight:600; white-space:nowrap; }
+  td.num,th.num { text-align:right; white-space:nowrap; }
+  tr:last-child td { border-bottom:none; }
+  footer { color:var(--mut); font-size:13px; margin-top:44px; border-top:1px solid #232c42; padding-top:16px; }
+  a { color:var(--acc); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Гранты Фонда президентских грантов: аналитика заявок</h1>
+  <p class="sub">Агрегированная статистика по <span id="src"></span>. Данные собраны открытым парсером с официального каталога ФПГ.</p>
+
+  <div class="cards">
+    <div class="card"><div class="v" id="t_n"></div><div class="l">заявок с 2017 года</div></div>
+    <div class="card"><div class="v" id="t_wins"></div><div class="l">победителей конкурса</div></div>
+    <div class="card"><div class="v" id="t_sum"></div><div class="l">запрошено, млрд ₽</div></div>
+    <div class="card"><div class="v" id="t_median"></div><div class="l">медианная заявка, ₽</div></div>
+  </div>
+
+  <h2>Заявки и суммы по годам</h2>
+  <p class="note">Столбцы — число поданных заявок, линия — суммарная запрошенная сумма (млрд ₽).</p>
+  <div class="chartbox"><canvas id="byYear"></canvas></div>
+
+  <h2>Распределение запрошенных сумм</h2>
+  <p class="note">Все 193 215 заявок с распознанной суммой; шаг 0,5 млн ₽. Заявок дороже 20 млн ₽ — <span id="histOver"></span>.</p>
+  <div class="chartbox"><canvas id="hist"></canvas></div>
+
+  <h2>Грантовые направления</h2>
+  <p class="note">Запрошенные суммы по 14 направлениям, млрд ₽.</p>
+  <div class="chartbox"><canvas id="dirs"></canvas></div>
+
+  <h2>Регионы-лидеры</h2>
+  <p class="note">Топ-20 регионов по запрошенным суммам, млрд ₽.</p>
+  <div class="chartbox"><canvas id="regs"></canvas></div>
+
+  <h2>Организации-лидеры по числу заявок</h2>
+  <p class="note">Топ-20 из полного топ-50 (см. репозиторий парсера).</p>
+  <table id="orgsTable"><thead><tr><th>Организация</th><th>Регион</th><th class="num">Заявок</th><th class="num">Побед</th><th class="num">Конверсия</th><th class="num">Запрошено, млрд ₽</th></tr></thead><tbody></tbody></table>
+
+  <h2>Конкурсы</h2>
+  <table id="contTable"><thead><tr><th>Конкурс</th><th class="num">Заявок</th><th class="num">Запрошено, млрд ₽</th><th class="num">Победителей</th><th class="num">Конверсия</th></tr></thead><tbody></tbody></table>
+
+  <footer>
+    Источник: официальный каталог <a href="https://президентскиегранты.рф">президентскиегранты.рф</a> — статусы, суммы и тексты заявок публикуются Фондом.
+    Срез данных: <span id="gen"></span>. Выгрузка и агрегаты — открытый код (парсер и аналитика), сайт показывает только агрегаты без персональных данных.
+  </footer>
+</div>
+<script>
+const nf = new Intl.NumberFormat('ru-RU');
+document.getElementById('src').textContent = DATA.source;
+document.getElementById('gen').textContent = DATA.generated;
+const T = DATA.totals;
+document.getElementById('t_n').textContent = nf.format(T.n);
+document.getElementById('t_wins').textContent = nf.format(T.wins) + ' (' + (T.wins / T.n * 100).toFixed(1) + '%)';
+document.getElementById('t_sum').textContent = T.sum_all_bln.toLocaleString('ru-RU');
+document.getElementById('t_median').textContent = nf.format(T.median_all);
+document.getElementById('histOver').textContent = nf.format(DATA.hist.over);
+
+new Chart(byYear, { type: 'bar', data: {
+  labels: DATA.by_year.map(d => d.y),
+  datasets: [
+    { label: 'Заявок', data: DATA.by_year.map(d => d.n), backgroundColor: '#5b8def', borderRadius: 6, yAxisID: 'y' },
+    { label: 'Запрошено, млрд ₽', data: DATA.by_year.map(d => d.sum), type: 'line', borderColor: '#39c6a5', backgroundColor: '#39c6a5', tension: .3, yAxisID: 'y1' }
+  ]},
+  options: { responsive: true, plugins: { legend: { labels: { color: '#e8ecf5' } } },
+    scales: { x: { ticks: { color: '#93a0b8' }, grid: { display: false } },
+      y: { ticks: { color: '#93a0b8' }, grid: { color: '#232c42' } },
+      y1: { position: 'right', ticks: { color: '#39c6a5' }, grid: { display: false } } } }
+});
+
+new Chart(hist, { type: 'bar', data: {
+  labels: DATA.hist.edges.slice(0, -1).map(e => e.toFixed(1)),
+  datasets: [{ label: 'Заявок', data: DATA.hist.counts, backgroundColor: '#b58def', borderRadius: 3 }]},
+  options: { responsive: true, plugins: { legend: { display: false } },
+    scales: { x: { title: { display: true, text: 'млн ₽', color: '#93a0b8' }, ticks: { color: '#93a0b8', maxTicksLimit: 14 }, grid: { display: false } },
+      y: { ticks: { color: '#93a0b8' }, grid: { color: '#232c42' } } } }
+});
+
+new Chart(dirs, { type: 'bar', data: {
+  labels: DATA.directions.map(d => d.name.length > 58 ? d.name.slice(0, 58) + '…' : d.name),
+  datasets: [{ label: 'млрд ₽', data: DATA.directions.map(d => d.sum), backgroundColor: '#39c6a5', borderRadius: 5 }]},
+  options: { indexAxis: 'y', responsive: true, plugins: { legend: { display: false } },
+    scales: { x: { ticks: { color: '#93a0b8' }, grid: { color: '#232c42' } }, y: { ticks: { color: '#e8ecf5', font: { size: 11 } }, grid: { display: false } } } }
+});
+
+new Chart(regs, { type: 'bar', data: {
+  labels: DATA.regions.map(d => d.name),
+  datasets: [{ label: 'млрд ₽', data: DATA.regions.map(d => d.sum), backgroundColor: '#ef8f5b', borderRadius: 5 }]},
+  options: { indexAxis: 'y', responsive: true, plugins: { legend: { display: false } },
+    scales: { x: { ticks: { color: '#93a0b8' }, grid: { color: '#232c42' } }, y: { ticks: { color: '#e8ecf5' }, grid: { display: false } } } }
+});
+
+const ob = document.querySelector('#orgsTable tbody');
+for (const o of DATA.orgs_top.slice(0, 20)) {
+  ob.insertAdjacentHTML('beforeend', `<tr><td>${o.name}</td><td>${o.region}</td><td class="num">${nf.format(o.n)}</td><td class="num">${nf.format(o.wins)}</td><td class="num">${o.cr}%</td><td class="num">${o.sum.toFixed(2)}</td></tr>`);
+}
+const cb = document.querySelector('#contTable tbody');
+for (const c of DATA.contests) {
+  cb.insertAdjacentHTML('beforeend', `<tr><td>${c.name}</td><td class="num">${nf.format(c.n)}</td><td class="num">${c.sum.toFixed(2)}</td><td class="num">${nf.format(c.wins)}</td><td class="num">${c.cr}%</td></tr>`);
+}
+</script>
+</body>
+</html>
